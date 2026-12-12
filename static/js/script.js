@@ -4,6 +4,7 @@ const THEME_KEY = "jobMatcherTheme";
 const RESULT_KEY = "jobMatcherLatestAnalysis";
 const PROGRESS_KEY = "jobMatcherCompletedSkills";
 const HISTORY_KEY = "jobMatcherReportHistory";
+const DRAFT_KEY = "jobMatcherResumeDraft";
 const form = document.getElementById("analysis-form");
 
 function setTheme(theme) {
@@ -93,8 +94,10 @@ form?.addEventListener("submit", async (event) => {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "The analysis could not be completed.");
     const history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
-    history.unshift({date:new Date().toISOString(), role:data.target_role, overall_score:data.overall_score, categories:data.ats_report?.categories || {}, has_job_description:data.ats_report?.has_job_description, report:{ats_score:data.ats_report?.score, section_analysis:data.ats_report?.section_analysis, keywords_missing:data.ats_report?.keywords_missing, score_explanation:data.score_explanation}});
+    const sectionSummary = Object.fromEntries(Object.entries(data.ats_report?.section_analysis || {}).map(([name, section]) => [name, {present:section.present, good:section.good, missing:section.missing, improve:section.improve}]));
+    history.unshift({date:new Date().toISOString(), role:data.target_role, overall_score:data.overall_score, categories:data.ats_report?.categories || {}, has_job_description:data.ats_report?.has_job_description, report:{ats_score:data.ats_report?.score, section_analysis:sectionSummary, keywords_missing:data.ats_report?.keywords_missing, keywords_present:data.ats_report?.keywords_present, missing_skills:data.ats_report?.missing_skills, missing_qualifications:data.ats_report?.missing_qualifications, score_explanation:data.score_explanation, tfidf_insights:data.ats_report?.tfidf_insights}});
     localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 10)));
+    sessionStorage.removeItem(DRAFT_KEY);
     sessionStorage.setItem(RESULT_KEY, JSON.stringify(data));
     window.location.href = "/results";
   } catch (err) {
@@ -136,7 +139,7 @@ function renderResults(result) {
   document.getElementById("score-ring").dataset.level = level;
   document.getElementById("match-label").className = `match-pill ${level}`;
   document.getElementById("metric-list").innerHTML = [
-    ["✦", "Skills", result.scores.skills], ["◷", "Experience", result.scores.experience], ["⌕", "Keywords", result.scores.keywords],
+    ["✦", "Skills", result.scores.skills], ["◷", "Experience", result.scores.experience], ["⌕", "Keywords", result.scores.keywords], ["∿", "AI text similarity", result.scores.content_similarity],
   ].filter(([, , score]) => score != null).map(([icon, name, score]) => `<div><div class="metric-top"><span><i class="metric-icon">${icon}</i>${name}</span><b>${score}%</b></div><div class="bar"><i style="width:${score}%"></i></div></div>`).join("");
   document.getElementById("matches-list").innerHTML = result.recommended_roles.map((role, index) => `
     <div class="match-row">
@@ -149,14 +152,25 @@ function renderResults(result) {
   document.getElementById("score-explanation").textContent = result.score_explanation;
   renderAts(result);
   renderDetailedReview(result);
+  renderMlExplanation(result);
+}
+
+function renderMlExplanation(result) {
+  const target = document.getElementById("ml-explanation");
+  const insight = result.ats_report?.tfidf_insights;
+  if (!target) return;
+  if (!insight) { target.innerHTML = '<p>No target description was supplied, so the model did not calculate a job match.</p><p>For a targeted review, the project uses scikit-learn TF-IDF to weight informative words and phrases, then cosine similarity to compare the two texts.</p>'; return; }
+  const termList = (items, empty) => items?.length ? items.map(item => `<span class="term-chip">${safeText(item)}</span>`).join("") : `<small>${empty}</small>`;
+  target.innerHTML = `<div class="ml-score"><strong>${insight.similarity}%</strong><span>TF-IDF cosine similarity</span></div><p>Resume and job text are transformed into weighted word and phrase vectors. Cosine similarity measures how closely those vectors point in the same direction. This is a beginner NLP baseline; it does not understand meaning like a language model.</p><div class="ml-two-col"><div><b>High-weight terms found in both</b><div class="term-list">${termList(insight.matched_terms,"No weighted overlap detected.")}</div></div><div><b>High-weight terms missing from resume</b><div class="term-list">${termList(insight.important_missing_terms,"No prominent missing terms detected.")}</div></div></div><small>Model: ${safeText(insight.model)}. ${safeText(insight.method)}</small>`;
 }
 
 function renderDetailedReview(result) {
   const report = result.ats_report || {};
   const categories = {...(report.categories || {}), "ATS readiness": report.score, ...(report.has_job_description ? {"Overall role match": result.overall_score} : {})};
-  document.getElementById("category-scores").innerHTML = Object.entries(categories).map(([name, score]) => `<article class="panel category-card"><div><b>${safeText(name)}</b><strong>${score == null ? "—" : `${Number(score)}/100`}</strong></div><div class="bar"><i style="width:${score == null ? 0 : Math.max(0, Math.min(100, score))}%"></i></div></article>`).join("");
+  const categoryNotes = {"Resume formatting":"Structure and readable-text signals", "Skills section":"Recognised skills and a skills heading", "Work experience":"Experience section, action verbs, and measurable details", "Education":"Education heading and qualification terms", "Projects":"Project section, action verbs, and related skills", "Keywords":"Job description terms also found in resume", "ATS readiness":"Contact details, section headings, and optional job-skill coverage", "Overall role match":"TF-IDF similarity, skills, keywords, and experience"};
+  document.getElementById("category-scores").innerHTML = Object.entries(categories).map(([name, score]) => `<article class="panel category-card" title="${safeText(categoryNotes[name] || "Heuristic resume signal")}"><div><b>${safeText(name)}</b><strong>${score == null ? "—" : `${Number(score)}/100`}</strong></div><div class="bar"><i style="width:${score == null ? 0 : Math.max(0, Math.min(100, score))}%"></i></div><small>${safeText(categoryNotes[name] || "Heuristic estimate")}</small></article>`).join("");
   const sections = report.section_analysis || {};
-  document.getElementById("section-analysis").innerHTML = Object.entries(sections).map(([name, item]) => `<article class="panel section-card"><div class="section-card-title"><h3>${safeText(name)}</h3><span class="ats-check ${item.present ? "found" : "missing"}">${item.present ? "Detected" : "Needs attention"}</span></div><dl><dt>What is good</dt><dd>${safeText(item.good)}</dd><dt>What is missing</dt><dd>${safeText(item.missing)}</dd><dt>What needs improvement</dt><dd>${safeText(item.present ? item.missing : "This section is absent or could not be detected.")}</dd><dt>How to improve</dt><dd>${safeText(item.improve)}</dd></dl></article>`).join("");
+  document.getElementById("section-analysis").innerHTML = Object.entries(sections).map(([name, item]) => `<article class="panel section-card"><div class="section-card-title"><h3>${safeText(name)}</h3><span class="ats-check ${item.present ? "found" : "missing"}">${item.present ? "Detected" : "Needs attention"}</span></div>${item.evidence ? `<details class="evidence-details"><summary>Show detected resume text</summary><pre>${safeText(item.evidence)}</pre></details>` : ""}<dl><dt>What is good</dt><dd>${safeText(item.good)}</dd><dt>What is missing</dt><dd>${safeText(item.missing)}</dd><dt>What needs improvement</dt><dd>${safeText(item.present ? item.missing : "This section is absent or could not be detected.")}</dd><dt>How to improve</dt><dd>${safeText(item.improve)}</dd></dl></article>`).join("");
   const skills = result.resume_skills || [];
   const strengths = [];
   if (report.contact?.email && report.contact?.phone) strengths.push("Clear contact information includes email and phone."); else if (report.contact?.email || report.contact?.phone) strengths.push("Some contact information is present.");
@@ -180,8 +194,9 @@ function renderDetailedReview(result) {
     {section:"Skills presentation", original:"", suggestion:knownSkills ? `Skills\n${knownSkills}` : "Skills\n[Add skills you can demonstrate.]"},
   ];
   const entries = [...guided, ...rewrites];
-  document.getElementById("rewrite-suggestions").innerHTML = entries.map((item, index) => `<article class="rewrite-card panel"><label><input type="checkbox" class="rewrite-select" data-index="${index}" ${item.original ? "checked" : ""}><span><b>${safeText(item.section)} suggestion</b>${item.original ? `<small>Original: ${safeText(item.original)}</small>` : ""}<em>${safeText(item.suggestion)}</em></span></label></article>`).join("");
-  document.getElementById("resume-builder-content").value = result.resume_text || "";
+  document.getElementById("rewrite-suggestions").innerHTML = entries.map((item, index) => `<article class="rewrite-card panel"><label><input type="checkbox" class="rewrite-select" data-index="${index}" ${item.original ? "checked" : ""}><span><b>${safeText(item.section)} suggestion</b>${item.original ? `<small class="rewrite-original">Original: ${safeText(item.original)}</small>` : ""}</span></label><label class="rewrite-edit-label">Edit suggestion<textarea class="rewrite-edit" data-index="${index}">${safeText(item.suggestion)}</textarea></label></article>`).join("");
+  const editor = document.getElementById("resume-builder-content");
+  editor.value = sessionStorage.getItem(DRAFT_KEY) || result.resume_text || "";
   renderHistory();
 }
 
@@ -206,11 +221,12 @@ function renderHistory() {
   const prior = history.slice(1).find(entry => entry.has_job_description === Boolean(current?.ats_report?.has_job_description));
   let comparison = "Your next analysis will appear here for comparison.";
   if (prior && current) {
-    if (current.overall_score != null) comparison = `Compared with previous report: ${current.overall_score - prior.overall_score >= 0 ? "+" : ""}${current.overall_score - prior.overall_score} match points`;
-    else { const deltas=Object.entries(current.ats_report?.categories||{}).filter(([key,value])=>value!=null&&prior.categories?.[key]!=null).slice(0,4).map(([key,value])=>`${key} ${value-prior.categories[key]>=0?"+":""}${value-prior.categories[key]}`).join(" · "); comparison=deltas?`Changes from your last review: ${deltas}`:"Compared with your previous general resume review."; }
+    const deltas=Object.entries(current.ats_report?.categories||{}).filter(([key,value])=>value!=null&&prior.categories?.[key]!=null).slice(0,4).map(([key,value])=>`${key} ${value-prior.categories[key]>=0?"+":""}${value-prior.categories[key]}`).join(" · ");
+    if (current.overall_score != null) comparison = `Match ${current.overall_score - prior.overall_score >= 0 ? "+" : ""}${current.overall_score - prior.overall_score} points${deltas?` · ${deltas}`:""}`;
+    else comparison=deltas?`Changes from your last review: ${deltas}`:"Compared with your previous general resume review.";
   }
   document.getElementById("comparison-summary").textContent = comparison;
-  box.innerHTML = history.length ? history.map((item, index) => `<article class="history-entry"><div class="history-row"><span><b>${safeText(item.role || "Resume review")}</b><small>${new Date(item.date).toLocaleString()}</small></span><strong>${item.overall_score == null ? "General review" : `${item.overall_score}% match`}</strong>${index === 0 ? "<em>Latest</em>" : ""}</div>${item.report ? `<details class="history-details"><summary>Open saved report summary</summary><p>ATS readiness: ${item.report.ats_score ?? "—"}/100</p><p>${safeText(item.report.score_explanation || "General resume analysis report.")}</p><p>Keywords to consider: ${(item.report.keywords_missing || []).map(safeText).join(" · ") || "No job keywords saved"}</p></details>` : ""}</article>`).join("") : "<p>No saved reports yet.</p>";
+  box.innerHTML = history.length ? history.map((item, index) => `<article class="history-entry"><div class="history-row"><span><b>${safeText(item.role || "Resume review")}</b><small>${new Date(item.date).toLocaleString()}</small></span><strong>${item.overall_score == null ? "General review" : `${item.overall_score}% match`}</strong>${index === 0 ? "<em>Latest</em>" : ""}</div>${item.report ? `<details class="history-details"><summary>Open saved report summary</summary><p>ATS readiness: ${item.report.ats_score ?? "—"}/100</p><p>${safeText(item.report.score_explanation || "General resume analysis report.")}</p><div class="history-category-grid">${Object.entries(item.categories||{}).map(([name,value])=>`<span>${safeText(name)}: ${value==null?"—":`${value}/100`}</span>`).join("")}</div><p>Keywords found: ${(item.report.keywords_present || []).map(safeText).join(" · ") || "No matched terms saved"}</p><p>Missing skills: ${(item.report.missing_skills || []).map(safeText).join(" · ") || "None detected"}</p><p>Missing qualifications: ${(item.report.missing_qualifications || []).map(safeText).join(" · ") || "None detected"}</p><ul>${Object.entries(item.report.section_analysis||{}).map(([name,section])=>`<li><b>${safeText(name)}:</b> ${safeText(section.good)} ${safeText(section.missing)}</li>`).join("")}</ul></details>` : ""}</article>`).join("") : "<p>No saved reports yet.</p>";
 }
 
 document.getElementById("apply-suggestions")?.addEventListener("click", () => {
@@ -219,9 +235,11 @@ document.getElementById("apply-suggestions")?.addEventListener("click", () => {
   const selected = [...document.querySelectorAll(".rewrite-select:checked")].map(box => Number(box.dataset.index));
   const textarea = document.getElementById("resume-builder-content");
   let content = textarea.value;
-  selected.forEach(index => { const item = suggestions[index]; if (!item) return; if (item.original && content.includes(item.original)) content = content.replace(item.original, item.suggestion); else content = `${content.trim()}\n\n${item.suggestion}`; });
+  selected.forEach(index => { const item = suggestions[index]; if (!item) return; const edit = document.querySelector(`.rewrite-edit[data-index="${index}"]`)?.value ?? item.suggestion; if (item.original && content.includes(item.original)) content = content.replace(item.original, edit); else content = `${content.trim()}\n\n${edit}`; });
   textarea.value = content;
+  sessionStorage.setItem(DRAFT_KEY, content);
 });
+document.getElementById("resume-builder-content")?.addEventListener("input", event => sessionStorage.setItem(DRAFT_KEY, event.currentTarget.value));
 document.getElementById("preview-resume")?.addEventListener("click", () => { const preview=document.getElementById("resume-preview"); preview.textContent=document.getElementById("resume-builder-content").value; preview.dataset.template=document.getElementById("resume-template").value; preview.hidden=false; });
 document.getElementById("download-resume")?.addEventListener("click", async event => {
   const button=event.currentTarget; button.disabled=true;
@@ -235,7 +253,8 @@ function renderAts(result) {
   const report = result.ats_report || {};
   const checks = Object.entries(report.sections || {}).map(([name, found]) => `<span class="ats-check ${found ? "found" : "missing"}">${found ? "✓" : "!"} ${safeText(name)} ${found ? "found" : "not detected"}</span>`).join("");
   const descriptions = (report.weak_descriptions || []).map(item => `<div class="suggestion"><small>Current: ${safeText(item.current)}</small><b>Try: ${safeText(item.suggestion)}</b></div>`).join("");
-  box.innerHTML = `<div class="ats-score-line"><strong>${Number(report.score || 0)}%</strong><span>ATS readiness estimate</span></div><div class="ats-checks">${checks}<span class="ats-check ${(report.contact || {}).email ? "found" : "missing"}">${(report.contact || {}).email ? "✓" : "!"} Email ${(report.contact || {}).email ? "detected" : "not detected"}</span><span class="ats-check ${(report.contact || {}).phone ? "found" : "missing"}">${(report.contact || {}).phone ? "✓" : "!"} Phone ${(report.contact || {}).phone ? "detected" : "not detected"}</span></div><p class="match-note">${safeText(report.formatting || "Formatting review unavailable.")}</p><p class="match-note"><b>Job keywords to consider:</b> ${(report.keywords_missing || []).map(safeText).join(" · ") || "No obvious gaps"}</p>${descriptions || ""}<ul>${(report.suggestions || []).map(s => `<li>${safeText(s)}</li>`).join("")}</ul>`;
+  const keywordBlock = report.has_job_description ? `<div class="keyword-review"><div><b>Keywords already present</b><div class="term-list">${(report.keywords_present||[]).map(term=>`<span class="term-chip">${safeText(term)}</span>`).join("")||"<small>No strong keyword overlap detected.</small>"}</div></div><div><b>Missing technical skills</b><div class="term-list">${(report.missing_skills||[]).map(term=>`<span class="term-chip missing-term">${safeText(term)}</span>`).join("")||"<small>No catalogued skill gaps detected.</small>"}</div></div><div><b>Qualifications to review</b><div class="term-list">${(report.missing_qualifications||[]).map(term=>`<span class="term-chip missing-term">${safeText(term)}</span>`).join("")||"<small>No qualification phrases detected.</small>"}</div></div><div><b>Important terms to consider</b><div class="term-list">${(report.important_missing||[]).map(term=>`<span class="term-chip missing-term">${safeText(term)}</span>`).join("")||"<small>No prominent gaps detected.</small>"}</div></div></div>` : '<p class="match-note">Add a job description for job-specific keywords, skills, and qualifications.</p>';
+  box.innerHTML = `<div class="ats-score-line"><strong>${Number(report.score || 0)}%</strong><span>ATS readiness estimate</span></div><div class="ats-checks">${checks}<span class="ats-check ${(report.contact || {}).email ? "found" : "missing"}">${(report.contact || {}).email ? "✓" : "!"} Email ${(report.contact || {}).email ? "detected" : "not detected"}</span><span class="ats-check ${(report.contact || {}).phone ? "found" : "missing"}">${(report.contact || {}).phone ? "✓" : "!"} Phone ${(report.contact || {}).phone ? "detected" : "not detected"}</span></div><p class="match-note">${safeText(report.formatting || "Formatting review unavailable.")}</p>${keywordBlock}${descriptions || ""}<ul>${(report.suggestions || []).map(s => `<li>${safeText(s)}</li>`).join("")}</ul>`;
 }
 
 document.getElementById("download-report")?.addEventListener("click", async event => {

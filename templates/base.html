@@ -11,12 +11,12 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="{{ url_for('index') }}" aria-label="Job Matcher home"><span class="brand-mark">✓</span><span>Job Matcher</span></a>
+    <a class="brand" href="{{ url_for('index') }}" aria-label="Job Matcher home"><span class="brand-mark">AI</span><span>Job Matcher</span></a>
     <nav class="tabs" aria-label="Main navigation">
       <a class="tab {{ 'active' if request.endpoint == 'index' else '' }}" href="{{ url_for('index') }}">⌂ Home</a>
       <a class="tab" href="{{ url_for('index') }}#features">✦ Features</a>
       <a class="tab" href="{{ url_for('index') }}#how-it-works">◎ How it works</a>
-      <a class="tab {{ 'active' if request.endpoint == 'results_page' else '' }}" href="{{ url_for('results_page') }}">↗ Job matches</a>
+      <a class="tab {{ 'active' if request.endpoint == 'results_page' else '' }}" href="{{ url_for('results_page') }}">↗ Results</a>
       <a class="tab {{ 'active' if request.endpoint == 'skill_gap_page' else '' }}" href="{{ url_for('skill_gap_page') }}">✦ Skill gap</a>
     </nav>
     <div class="nav-actions"><a class="nav-cta" href="{{ url_for('index') }}#analysis-start">Get started</a><button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" title="Switch theme"><span class="theme-icon">☾</span><span class="theme-label">Dark mode</span></button></div>

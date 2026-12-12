@@ -1,8 +1,19 @@
 # Job Matcher
 
-**Resume Analysis, Job Matching and Skill Gap Detection System**
+**AI/NLP Resume Analysis, Job Matching and Skill Gap Detection System**
 
 Job Matcher provides a general resume review, or a targeted resume and job description comparison when a description is supplied. It checks resume sections, contact details, skill coverage, keywords, recommendations, and a learning path. Users can edit a draft, preview it, and export a PDF.
+
+## Where the AI/NLP is used
+
+This is a beginner, explainable NLP project rather than a generative-AI product:
+
+1. Scikit-learn's `TfidfVectorizer` turns the resume and job description into weighted word and two-word phrase vectors.
+2. Cosine similarity compares those vectors to estimate text similarity. The results show high-weight terms found in both texts and terms that appear important in the job description but are absent from the resume.
+3. A curated skill vocabulary and aliases identify common technical skills. Rule-based checks inspect section headings, contact details, qualifications, and writing patterns.
+4. Recommendations and scores combine these text signals with transparent heuristics; the project does not train on a labelled resume dataset and does not call a language model.
+
+For a project presentation, describe it as a **classical NLP / machine-learning baseline for resume-job matching**, and explain that TF-IDF is unsupervised feature weighting, not a trained classifier. The rule-based feedback and phrase templates are separate from the NLP similarity model.
 
 ## Project layout
 
@@ -58,7 +69,7 @@ Collaborated in an Agile team and communicated project updates to product stakeh
 
 - `POST /api/analyze` accepts multipart form fields `resume` (PDF/DOCX file) or `resume_text`, plus an optional `job_description`. It returns section/category feedback and (when a description is present) targeted scores, keywords, role suggestions, and learning steps as JSON.
 - `POST /api/report.pdf` creates a PDF analysis summary from the latest browser report.
-- `POST /api/resume.pdf` exports edited resume text using the selected basic PDF style.
+- `POST /api/resume.pdf` exports edited resume text using one of three selectable PDF styles.
 - `GET /api/history` returns the latest 10 saved analysis summaries. It never returns resume content.
 
 Example PowerShell API request with a file:
@@ -78,4 +89,4 @@ Recommendations and skill learning items come from the editable `models/job_data
 
 ## Privacy and limitations
 
-Uploaded documents are read into memory and are not saved as files. The database stores only targeted analysis summaries; the browser keeps up to 10 local report summaries. Scanned/image-only PDFs need OCR, which is outside this first version; paste text from those resumes instead. Content rewrite suggestions use local, conservative writing rules and templates. No external AI model is connected, so review edits and add only accurate details. The app uses a curated skill vocabulary, so add vocabulary terms and aliases in `services/matcher.py` as you expand it. Category scores and section detection are heuristic estimates, not a formal ATS evaluation.
+Uploaded documents are read into memory and are not saved as files. The database stores only targeted analysis summaries; the browser keeps up to 10 local report summaries. Scanned/image-only PDFs need OCR, which is outside this first version; paste text from those resumes instead. Content rewrite suggestions use local, conservative writing rules and templates. No external generative AI model is connected, so review edits and add only accurate details. The app uses a curated skill vocabulary, so add vocabulary terms and aliases in `services/matcher.py` as you expand it. Category scores and section detection are heuristic estimates, not a formal ATS evaluation.

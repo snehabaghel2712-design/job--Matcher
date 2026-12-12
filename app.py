@@ -121,7 +121,14 @@ def report_pdf():
         write(f"Missing: {detail.get('missing', '')}")
         write(f"Improve: {detail.get('improve', '')}")
     write("Formatting: " + report.get("formatting", "Text based resume analysis"))
+    write("Keywords present: " + (", ".join(report.get("keywords_present", [])) or "No strong overlap detected"))
     write("Missing job keywords: " + (", ".join(report.get("keywords_missing", [])) or "None detected"))
+    write("Missing technical skills: " + (", ".join(report.get("missing_skills", [])) or "None detected"))
+    write("Missing qualifications: " + (", ".join(report.get("missing_qualifications", [])) or "None detected"))
+    if report.get("tfidf_insights"):
+        write("AI/NLP method: " + report["tfidf_insights"].get("model", "TF-IDF + cosine similarity"))
+        write("High-weight terms found: " + (", ".join(report["tfidf_insights"].get("matched_terms", [])) or "None detected"))
+        write("High-weight terms missing: " + (", ".join(report["tfidf_insights"].get("important_missing_terms", [])) or "None detected"))
     write("SUGGESTED IMPROVEMENTS", 14, (0.29, 0.22, 0.78))
     for item in report.get("weak_descriptions", []):
         write(f"Current: {item.get('current', '')}")
@@ -140,28 +147,62 @@ def improved_resume_pdf():
     data = request.get_json(silent=True) or {}
     content = str(data.get("content", ""))[:30000]
     template = data.get("template", "modern")
-    styles = {"modern": ("helv", 10.5, (0.12, 0.15, 0.22), (0.29, 0.22, 0.78)),
-              "classic": ("tiro", 11, (0.12, 0.15, 0.22), (0.12, 0.2, 0.34)),
-              "compact": ("helv", 9.5, (0.12, 0.15, 0.22), (0.75, 0.38, 0.12))}
-    font, font_size, text_color, accent = styles.get(template, styles["modern"])
+    styles = {"modern": ("helv", "hebo", 10.5, (0.12, 0.15, 0.22), (0.29, 0.22, 0.78)),
+              "classic": ("tiro", "tibo", 10.8, (0.12, 0.15, 0.22), (0.12, 0.2, 0.34)),
+              "compact": ("helv", "hebo", 9.2, (0.12, 0.15, 0.22), (0.75, 0.38, 0.12))}
+    font, bold_font, font_size, text_color, accent = styles.get(template, styles["modern"])
     if not content.strip():
         return jsonify({"error": "Add resume content before downloading."}), 400
     doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_text((52, 50), "RESUME", fontsize=17, fontname="hebo", color=accent)
-    page.draw_line((52, 61), (540, 61), color=accent, width=1.4)
-    rect = pymupdf.Rect(52, 78, 540, 744)
-    lines = []
-    for paragraph in content.splitlines():
-        while len(paragraph) > 88:
-            cut = paragraph.rfind(" ", 0, 88)
-            cut = cut if cut > 0 else 88
-            lines.append(paragraph[:cut])
-            paragraph = paragraph[cut:].lstrip()
-        lines.append(paragraph)
-    for offset in range(0, len(lines), 47):
-        if offset: page = doc.new_page()
-        page.insert_textbox(rect, "\n".join(lines[offset:offset + 47]), fontsize=font_size, fontname=font, lineheight=1.3, color=text_color)
+    source_lines = content.splitlines()
+    title_index = next((index for index, line in enumerate(source_lines) if line.strip()), None)
+    title = (source_lines[title_index].strip() if title_index is not None else "Resume")[:48]
+    page_number = 0
+    page = None
+    y = 0
+    def add_page(first=False):
+        nonlocal page_number, page, y
+        page_number += 1
+        page = doc.new_page()
+        if first and template == "modern":
+            page.draw_rect(pymupdf.Rect(0, 0, 612, 82), color=accent, fill=accent)
+            page.insert_text((48, 50), title, fontsize=20, fontname=bold_font, color=(1, 1, 1))
+            y = 105
+        else:
+            page.insert_text((48, 48), title if first else f"{title}  ·  {page_number}", fontsize=17 if first else 9, fontname=bold_font, color=accent)
+            page.draw_line((48, 60), (564, 60), color=accent, width=1.5 if first else 0.6)
+            y = 82 if first else 76
+    add_page(first=True)
+    if title_index is not None:
+        source_lines = source_lines[title_index + 1:]
+    heading_names = {"summary", "professional summary", "profile", "education", "skills", "technical skills", "experience", "work experience", "projects", "certifications", "contact", "personal information", "achievements"}
+    max_chars = 94 if template == "compact" else 78 if template == "classic" else 86
+    for original_line in source_lines:
+        line = original_line.strip()
+        if not line:
+            y += 6
+            continue
+        is_heading = line.rstrip(":").lower() in heading_names or (len(line) < 42 and line.isupper())
+        wrapped = []
+        while len(line) > max_chars:
+            cut = line.rfind(" ", 0, max_chars)
+            cut = cut if cut > 0 else max_chars
+            wrapped.append(line[:cut])
+            line = line[cut:].lstrip()
+        wrapped.append(line)
+        if y + font_size + 7 > 750:
+            add_page()
+        if is_heading:
+            y += 5
+            page.insert_text((48, y), original_line.strip().rstrip(":"), fontsize=font_size + 1.5, fontname=bold_font, color=accent)
+            y += font_size + 7
+            page.draw_line((48, y - 3), (564, y - 3), color=accent, width=0.35)
+        else:
+            for wrapped_line in wrapped:
+                if y + font_size + 6 > 750:
+                    add_page()
+                page.insert_text((48, y), wrapped_line, fontsize=font_size, fontname=font, color=text_color)
+                y += font_size + (3 if template == "compact" else 5)
     output = BytesIO(doc.tobytes())
     doc.close()
     output.seek(0)
