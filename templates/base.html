@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8fc">
+  <title>{% block title %}Job Matcher{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script src="{{ url_for('static', filename='js/script.js') }}" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}" aria-label="Job Matcher home"><span class="brand-mark">✓</span><span>Job Matcher</span></a>
+    <nav class="tabs" aria-label="Main navigation">
+      <a class="tab {{ 'active' if active_page == 'analyse' else '' }}" href="{{ url_for('index') }}">Analyse</a>
+      <a class="tab {{ 'active' if active_page == 'results' else '' }}" href="{{ url_for('results_page') }}">Job matches</a>
+      <a class="tab {{ 'active' if active_page == 'skill_gap' else '' }}" href="{{ url_for('skill_gap_page') }}">Skill gap</a>
+    </nav>
+    <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" title="Switch theme"><span class="theme-icon">☾</span><span class="theme-label">Dark mode</span></button>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <footer><span>Job Matcher</span><span>Match your skills. Discover your opportunities. <b>✳</b></span></footer>
+</body>
+</html>

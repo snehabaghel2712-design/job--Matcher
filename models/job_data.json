@@ -1,0 +1,25 @@
+{
+  "roles": [
+    {"name": "Python Developer", "skills": ["Python", "Django", "Flask", "REST APIs", "SQL", "Git", "Docker", "Unit testing"]},
+    {"name": "Data Analyst", "skills": ["Python", "SQL", "Pandas", "Excel", "Data analysis", "Statistics", "Tableau", "Communication"]},
+    {"name": "Backend Developer", "skills": ["Python", "Java", "Node.js", "REST APIs", "SQL", "Docker", "AWS", "Git"]},
+    {"name": "Frontend Developer", "skills": ["JavaScript", "TypeScript", "React", "HTML", "CSS", "Git", "Testing", "Figma"]},
+    {"name": "Machine Learning Engineer", "skills": ["Python", "Machine learning", "scikit-learn", "PyTorch", "SQL", "Docker", "Statistics", "Pandas"]},
+    {"name": "Cloud Engineer", "skills": ["AWS", "Azure", "GCP", "Docker", "Kubernetes", "Linux", "CI/CD", "Python"]},
+    {"name": "Product Manager", "skills": ["Communication", "Leadership", "Project management", "Agile", "Data analysis", "SQL", "Figma"]},
+    {"name": "UX Designer", "skills": ["Figma", "UX research", "Communication", "Project management", "HTML", "CSS"]}
+  ],
+  "skill_learning": {
+    "REST APIs": {"why": "The job description asks for services that connect applications and data.", "resource": "Build a small API using Flask or FastAPI and read its official getting-started guide.", "project": "Create a CRUD API for a personal reading list."},
+    "Pandas": {"why": "The role involves preparing and analysing tabular data.", "resource": "Work through the official pandas getting-started tutorials.", "project": "Clean a public CSV dataset and publish three useful findings."},
+    "Docker": {"why": "Container skills help teams run an application consistently.", "resource": "Follow Docker's official getting-started guide.", "project": "Containerise a small app you have already built."},
+    "Unit testing": {"why": "Tests help catch regressions as a project changes.", "resource": "Read the pytest or Jest getting-started guide for your language.", "project": "Add tests for the main success and error paths in one project."},
+    "SQL": {"why": "The role asks you to retrieve or transform structured data.", "resource": "Practice with SQLBolt's interactive lessons or a local SQLite database.", "project": "Design and query a small database for a topic you enjoy."},
+    "AWS": {"why": "Cloud experience is listed as a preferred way to deploy and operate services.", "resource": "Start with AWS Skill Builder's cloud fundamentals learning plan.", "project": "Deploy a static portfolio page and document the steps."},
+    "React": {"why": "The role expects reusable interactive user interfaces.", "resource": "Build along with the official React Learn tutorial.", "project": "Create a searchable dashboard from a small JSON dataset."},
+    "Git": {"why": "Version control is a core way engineering teams review and share changes.", "resource": "Practise the GitHub Skills Introduction to GitHub course.", "project": "Use branches and a pull request to add a feature to a project."},
+    "Machine learning": {"why": "The position expects models that learn patterns from data.", "resource": "Follow scikit-learn's introductory tutorials.", "project": "Train and evaluate a simple classifier on an open dataset."},
+    "Communication": {"why": "The job involves explaining work and coordinating with teammates.", "resource": "Practise concise written updates and structured project demos.", "project": "Write a one-page project brief and present it to a peer."},
+    "default": {"why": "This skill appears in the target job description and can strengthen your application.", "resource": "Start with a beginner tutorial and practise the core concepts hands-on.", "project": "Build a small portfolio example that demonstrates this skill."}
+  }
+}

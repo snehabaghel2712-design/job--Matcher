@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Your job matches — Job Matcher{% endblock %}
+{% block content %}
+<section class="results-view">
+  <div class="section-heading"><div><div class="eyebrow">YOUR PERSONAL ROLE MAP</div><h1>Your results</h1><p id="results-subtitle">Your resume and target role analysis.</p></div><a class="secondary-button" href="{{ url_for('index') }}">← New analysis</a></div>
+  <div id="no-results" class="panel empty-results" hidden><h2>No analysis yet</h2><p>Upload a resume and job description to see your match results.</p><a class="primary-button" href="{{ url_for('index') }}">Start an analysis <span>→</span></a></div>
+  <div id="results-content" hidden>
+    <div class="results-grid">
+      <article class="panel score-panel"><span class="step-label">TARGET ROLE FIT</span>
+        <div class="score-ring" id="score-ring"><div><strong id="overall-score">0%</strong><small>overall match</small></div></div>
+        <span class="match-pill" id="match-label">Match</span><div class="metric-list" id="metric-list"></div>
+      </article>
+      <article class="panel matches-panel"><div class="panel-head"><div><span class="step-label">BASED ON YOUR SKILLS</span><h2>Recommended job roles</h2></div><span class="panel-icon">↗</span></div><p class="panel-description">Roles ranked by how many of their listed skills appeared in your resume.</p><div id="matches-list" class="matches-list"></div></article>
+    </div>
+    <div class="result-footer"><span id="score-explanation">Scores use resume and job description content.</span><a class="text-button" href="{{ url_for('skill_gap_page') }}">See my skill plan →</a></div>
+  </div>
+</section>
+{% endblock %}

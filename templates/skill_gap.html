@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Your skill gap — Job Matcher{% endblock %}
+{% block content %}
+<section class="results-view">
+  <div class="section-heading"><div><div class="eyebrow">A PRACTICAL NEXT STEP</div><h1>Your skill gap</h1><p id="gaps-subtitle">What you already have, what to add, and a way to get started.</p></div><a class="secondary-button" href="{{ url_for('index') }}">← New analysis</a></div>
+  <div id="no-results" class="panel empty-results" hidden><h2>Start with a job description</h2><p>Run an analysis first to create a skill plan for your target role.</p><a class="primary-button" href="{{ url_for('index') }}">Start an analysis <span>→</span></a></div>
+  <div id="gaps-content" hidden>
+    <div class="gaps-grid">
+      <article class="panel skills-panel"><span class="step-label">YOUR FOUNDATION</span><h2>Skills you have</h2><p class="panel-description">Skills that appear in both your resume and the job description.</p><div id="have-skills" class="chips"></div></article>
+      <article class="panel skills-panel"><span class="step-label">ROOM TO GROW</span><h2>Skills to add</h2><p class="panel-description">Requirements in the job description not found in your resume.</p><div id="need-skills" class="chips"></div></article>
+      <article class="panel learning-panel"><span class="step-label">A PRACTICAL SEQUENCE</span><h2>Suggested learning path</h2><p class="panel-description">Each step has a reason, a learning resource and a project idea.</p><ol id="learning-list" class="learning-list"></ol></article>
+    </div>
+    <div class="result-footer"><span>Keep your resume truthful; add skills when you have evidence for them.</span><a class="text-button" href="{{ url_for('results_page') }}">Back to job matches →</a></div>
+  </div>
+</section>
+{% endblock %}

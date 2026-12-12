@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Analyse your resume — Job Matcher{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="eyebrow"><span class="sparkle">✳</span> MATCH YOUR SKILLS. DISCOVER YOUR OPPORTUNITIES.</div>
+  <h1>See how well your resume<br class="desktop-break"> fits the job you want</h1>
+  <p>Upload your resume and paste a job description. Get a match score, relevant job suggestions and a clear plan to close your skill gaps.</p>
+</section>
+<form id="analysis-form" enctype="multipart/form-data" novalidate>
+  <div class="analysis-grid">
+    <article class="panel upload-panel">
+      <div class="panel-head"><div><span class="step-label">01 / YOUR EXPERIENCE</span><h2>Your resume</h2></div><span class="panel-icon">↥</span></div>
+      <label class="dropzone" id="dropzone" for="resume-file">
+        <input type="file" id="resume-file" name="resume" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+        <span class="upload-icon">↑</span><strong id="upload-title">Drop your resume here</strong>
+        <span id="upload-subtitle">or <span class="browse">browse files</span> · PDF or DOCX · up to 5 MB</span>
+      </label>
+      <div class="file-status" id="file-status" aria-live="polite"></div>
+      <div class="or-divider"><span></span> OR PASTE YOUR RESUME <span></span></div>
+      <label class="sr-only" for="resume-text">Resume text</label>
+      <textarea id="resume-text" name="resume_text" class="resume-input" placeholder="Paste your resume text here…"></textarea>
+    </article>
+    <article class="panel job-panel">
+      <div class="panel-head"><div><span class="step-label">02 / YOUR TARGET</span><h2>Target job description</h2></div><span class="panel-icon">⌕</span></div>
+      <div class="field-wrap"><label class="sr-only" for="job-description">Job description</label>
+        <textarea id="job-description" name="job_description" placeholder="Paste the job description here…" required></textarea>
+        <div class="textarea-footer"><span id="job-count">0 characters</span><button id="sample-button" class="text-button" type="button">Use sample role ↗</button></div>
+      </div>
+      <div class="privacy-note"><span>◈</span> Your resume is analysed in memory and isn't saved to disk.</div>
+    </article>
+  </div>
+  <div class="action-row"><p>Your resume text stays in this browser session.</p><button class="primary-button" id="analyse-button" type="submit">Analyse my resume <span>→</span></button></div>
+  <p class="error-message" id="error-message" role="alert" aria-live="polite"></p>
+</form>
+<div class="how-it-works">
+  <div><span class="mini-icon">01</span><span><b>Understand your fit</b><small>Compare your resume with the role</small></span></div>
+  <div><span class="mini-icon">02</span><span><b>Explore your options</b><small>See roles that use your strengths</small></span></div>
+  <div><span class="mini-icon">03</span><span><b>Build what’s missing</b><small>Turn skill gaps into next steps</small></span></div>
+</div>
+{% endblock %}
