@@ -1,8 +1,8 @@
 # Job Matcher
 
-**AI-Powered Resume Analysis, Job Matching and Skill Gap Detection System**
+**Resume Analysis, Job Matching and Skill Gap Detection System**
 
-Job Matcher compares resume text with a target job description. It calculates a match score from the actual text, identifies skills shared with or missing from the role, recommends related job titles, and suggests a learning path.
+Job Matcher provides a general resume review, or a targeted resume and job description comparison when a description is supplied. It checks resume sections, contact details, skill coverage, keywords, recommendations, and a learning path. Users can edit a draft, preview it, and export a PDF.
 
 ## Project layout
 
@@ -56,7 +56,9 @@ Collaborated in an Agile team and communicated project updates to product stakeh
 
 ## API
 
-- `POST /api/analyze` accepts multipart form fields `resume` (PDF/DOCX file) or `resume_text`, plus `job_description`. It returns score details, skills, role suggestions, and learning steps as JSON.
+- `POST /api/analyze` accepts multipart form fields `resume` (PDF/DOCX file) or `resume_text`, plus an optional `job_description`. It returns section/category feedback and (when a description is present) targeted scores, keywords, role suggestions, and learning steps as JSON.
+- `POST /api/report.pdf` creates a PDF analysis summary from the latest browser report.
+- `POST /api/resume.pdf` exports edited resume text using the selected basic PDF style.
 - `GET /api/history` returns the latest 10 saved analysis summaries. It never returns resume content.
 
 Example PowerShell API request with a file:
@@ -76,4 +78,4 @@ Recommendations and skill learning items come from the editable `models/job_data
 
 ## Privacy and limitations
 
-Uploaded documents are read into memory and are not saved as files. The database stores only the analysis date, target role, score, and skill counts. Scanned/image-only PDFs need OCR, which is outside this first version; paste text from those resumes instead. The app uses a curated skill vocabulary, so add vocabulary terms and aliases in `services/matcher.py` as you expand it.
+Uploaded documents are read into memory and are not saved as files. The database stores only targeted analysis summaries; the browser keeps up to 10 local report summaries. Scanned/image-only PDFs need OCR, which is outside this first version; paste text from those resumes instead. Content rewrite suggestions use local, conservative writing rules and templates. No external AI model is connected, so review edits and add only accurate details. The app uses a curated skill vocabulary, so add vocabulary terms and aliases in `services/matcher.py` as you expand it. Category scores and section detection are heuristic estimates, not a formal ATS evaluation.

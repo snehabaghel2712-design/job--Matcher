@@ -2,6 +2,8 @@
 
 const THEME_KEY = "jobMatcherTheme";
 const RESULT_KEY = "jobMatcherLatestAnalysis";
+const PROGRESS_KEY = "jobMatcherCompletedSkills";
+const HISTORY_KEY = "jobMatcherReportHistory";
 const form = document.getElementById("analysis-form");
 
 function setTheme(theme) {
@@ -79,8 +81,8 @@ form?.addEventListener("submit", async (event) => {
     error.textContent = "Upload a PDF or DOCX resume, or paste your resume text.";
     return;
   }
-  if (!jobDescription.value.trim()) {
-    error.textContent = "Paste a job description so we can compare your experience.";
+  if (jobDescription.value.trim() && jobDescription.value.trim().length < 40) {
+    error.textContent = "For a targeted comparison, add at least 40 characters of job description. Or leave it blank for general feedback.";
     jobDescription.focus();
     return;
   }
@@ -90,6 +92,9 @@ form?.addEventListener("submit", async (event) => {
     const response = await fetch("/api/analyze", { method: "POST", body: new FormData(form) });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "The analysis could not be completed.");
+    const history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    history.unshift({date:new Date().toISOString(), role:data.target_role, overall_score:data.overall_score, categories:data.ats_report?.categories || {}, has_job_description:data.ats_report?.has_job_description, report:{ats_score:data.ats_report?.score, section_analysis:data.ats_report?.section_analysis, keywords_missing:data.ats_report?.keywords_missing, score_explanation:data.score_explanation}});
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 10)));
     sessionStorage.setItem(RESULT_KEY, JSON.stringify(data));
     window.location.href = "/results";
   } catch (err) {
@@ -118,23 +123,132 @@ function renderResults(result) {
   if (!result) { empty.hidden = false; content.hidden = true; return; }
   empty.hidden = true;
   content.hidden = false;
-  document.getElementById("results-subtitle").textContent = `Target role: ${result.target_role}. Compared against your resume.`;
-  document.getElementById("overall-score").textContent = `${result.overall_score}%`;
-  document.getElementById("score-ring").style.setProperty("--score", result.overall_score);
-  const scoreLabel = result.overall_score >= 75 ? "Strong match" : result.overall_score >= 50 ? "Good potential" : "Room to grow";
+  const hasJob = Boolean(result.ats_report?.has_job_description);
+  document.getElementById("results-subtitle").textContent = result.ats_report?.has_job_description ? `Target role: ${result.target_role}. Compared against your resume.` : "General resume review. Add a job description for targeted match scores.";
+  document.getElementById("overall-score").textContent = hasJob ? `${result.overall_score}%` : "Review";
+  document.getElementById("score-ring").style.setProperty("--score", result.overall_score || 0);
+  const scoreLabel = !hasJob ? "General feedback" : result.overall_score >= 75 ? "Strong match" : result.overall_score >= 50 ? "Moderate match" : "Low match";
   document.getElementById("match-label").textContent = scoreLabel;
+  document.querySelector(".score-panel").hidden = !hasJob;
+  document.querySelector(".matches-panel").hidden = !hasJob;
+  document.querySelector("#detailed-scores .detail-heading p").textContent = hasJob ? "General categories review your resume. Keyword and role match use the job description you supplied." : "General resume checks only. Add a job description to calculate role match and keyword coverage.";
+  const level = result.overall_score >= 75 ? "strong" : result.overall_score >= 50 ? "moderate" : "low";
+  document.getElementById("score-ring").dataset.level = level;
+  document.getElementById("match-label").className = `match-pill ${level}`;
   document.getElementById("metric-list").innerHTML = [
-    ["Skills", result.scores.skills], ["Experience", result.scores.experience], ["Keywords", result.scores.keywords],
-  ].map(([name, score]) => `<div><div class="metric-top"><span>${name}</span><b>${score}%</b></div><div class="bar"><i style="width:${score}%"></i></div></div>`).join("");
+    ["✦", "Skills", result.scores.skills], ["◷", "Experience", result.scores.experience], ["⌕", "Keywords", result.scores.keywords],
+  ].filter(([, , score]) => score != null).map(([icon, name, score]) => `<div><div class="metric-top"><span><i class="metric-icon">${icon}</i>${name}</span><b>${score}%</b></div><div class="bar"><i style="width:${score}%"></i></div></div>`).join("");
   document.getElementById("matches-list").innerHTML = result.recommended_roles.map((role, index) => `
     <div class="match-row">
-      <div class="match-title"><span>${safeText(role.name)}${index === 0 ? " · Target role" : ""}</span><strong>${role.score}%</strong></div>
+      <div class="match-title"><a href="#role-${index}" class="role-link">${safeText(role.name)}${index === 0 ? " · Target role" : ""}</a><strong>${role.score}%</strong></div>
       <div class="match-meta"><span>Skills match</span><span>${role.score}%</span></div>
       <div class="bar"><i style="width:${role.score}%"></i></div>
-      <div class="match-note">${role.shared_skills.length ? role.shared_skills.map(safeText).join(" · ") : "A role to explore based on your experience"}</div>
+      <div class="match-note">${role.shared_skills.length ? `Your overlap: ${role.shared_skills.map(safeText).join(" · ")}` : "A role to explore based on your experience"}</div>
+      <details class="role-details" id="role-${index}"><summary>View details</summary><p>Matched ${role.shared_skills.length} relevant skills in your resume: ${role.shared_skills.length ? role.shared_skills.map(safeText).join(", ") : "Add role relevant skills to improve this fit."}.</p><a class="text-button" href="${safeText(`https://www.google.com/search?q=${encodeURIComponent(role.name + " jobs")}`)}" target="_blank" rel="noopener">Explore ${safeText(role.name)} roles ↗</a></details>
     </div>`).join("");
   document.getElementById("score-explanation").textContent = result.score_explanation;
+  renderAts(result);
+  renderDetailedReview(result);
 }
+
+function renderDetailedReview(result) {
+  const report = result.ats_report || {};
+  const categories = {...(report.categories || {}), "ATS readiness": report.score, ...(report.has_job_description ? {"Overall role match": result.overall_score} : {})};
+  document.getElementById("category-scores").innerHTML = Object.entries(categories).map(([name, score]) => `<article class="panel category-card"><div><b>${safeText(name)}</b><strong>${score == null ? "—" : `${Number(score)}/100`}</strong></div><div class="bar"><i style="width:${score == null ? 0 : Math.max(0, Math.min(100, score))}%"></i></div></article>`).join("");
+  const sections = report.section_analysis || {};
+  document.getElementById("section-analysis").innerHTML = Object.entries(sections).map(([name, item]) => `<article class="panel section-card"><div class="section-card-title"><h3>${safeText(name)}</h3><span class="ats-check ${item.present ? "found" : "missing"}">${item.present ? "Detected" : "Needs attention"}</span></div><dl><dt>What is good</dt><dd>${safeText(item.good)}</dd><dt>What is missing</dt><dd>${safeText(item.missing)}</dd><dt>What needs improvement</dt><dd>${safeText(item.present ? item.missing : "This section is absent or could not be detected.")}</dd><dt>How to improve</dt><dd>${safeText(item.improve)}</dd></dl></article>`).join("");
+  const skills = result.resume_skills || [];
+  const strengths = [];
+  if (report.contact?.email && report.contact?.phone) strengths.push("Clear contact information includes email and phone."); else if (report.contact?.email || report.contact?.phone) strengths.push("Some contact information is present.");
+  if (report.sections?.Education) strengths.push("Education information is included.");
+  if (skills.length) strengths.push(`Relevant skills detected: ${skills.slice(0, 8).join(", ")}.`);
+  if (/\b(projects?|portfolio)\b/i.test(result.resume_text || "")) strengths.push("Projects or portfolio content is included.");
+  if (report.has_job_description && result.skills_you_have?.length) strengths.push(`Your resume shows ${result.skills_you_have.length} skills from the target description.`);
+  const opportunities = [];
+  Object.values(sections).filter(item => !item.present).forEach(item => opportunities.push(item.missing));
+  if (!/\b\d+\s*(%|users|clients|projects|years|months|hours)\b/i.test(result.resume_text || "")) opportunities.push("Add measurable achievements where you have evidence.");
+  if (report.has_job_description && report.keywords_missing?.length) opportunities.push(`Consider relevant missing terms: ${report.keywords_missing.slice(0, 6).join(", ")}.`);
+  document.getElementById("strengths-list").innerHTML = (strengths.length ? strengths : ["Add clear section headings so your skills and experience are easier to identify."]).map(item => `<li>${safeText(item)}</li>`).join("");
+  document.getElementById("opportunities-list").innerHTML = (opportunities.length ? opportunities : ["Keep tailoring this resume to each role and support claims with examples."]).map(item => `<li>${safeText(item)}</li>`).join("");
+  const rewrites = report.rewrites || [];
+  const knownSkills = skills.slice(0, 6).join(", ");
+  const guided = [
+    {section:"Resume headline", original:"", suggestion:knownSkills ? `Skills focus: ${knownSkills}.` : "[Add a concise target title that accurately reflects your experience.]"},
+    {section:"Professional summary", original:"", suggestion:knownSkills ? `Professional Summary\nProfessional focus: ${knownSkills}.\n[Add your experience level and one achievement you can verify.]` : "Professional Summary\n[Add your focus, strengths, and one achievement you can verify.]"},
+    {section:"Project description template", original:"", suggestion:"Project: [Name]\n[Describe what you built or contributed, tools you actually used, and a result you can verify.]"},
+    {section:"Experience description template", original:"", suggestion:"[Role] · [Organisation] · [Dates]\n[Action verb] [responsibility] using [verified tools]; [add a result only if you can substantiate it]."},
+    {section:"Skills presentation", original:"", suggestion:knownSkills ? `Skills\n${knownSkills}` : "Skills\n[Add skills you can demonstrate.]"},
+  ];
+  const entries = [...guided, ...rewrites];
+  document.getElementById("rewrite-suggestions").innerHTML = entries.map((item, index) => `<article class="rewrite-card panel"><label><input type="checkbox" class="rewrite-select" data-index="${index}" ${item.original ? "checked" : ""}><span><b>${safeText(item.section)} suggestion</b>${item.original ? `<small>Original: ${safeText(item.original)}</small>` : ""}<em>${safeText(item.suggestion)}</em></span></label></article>`).join("");
+  document.getElementById("resume-builder-content").value = result.resume_text || "";
+  renderHistory();
+}
+
+function getGuidedSuggestions(result) {
+  const report = result?.ats_report || {};
+  const skills = (result?.resume_skills || []).slice(0, 6).join(", ");
+  return [
+    {section:"Resume headline", original:"", suggestion:skills ? `Skills focus: ${skills}.` : "[Add a concise target title that accurately reflects your experience.]"},
+    {section:"Professional summary", original:"", suggestion:skills ? `Professional Summary\nProfessional focus: ${skills}.\n[Add your experience level and one achievement you can verify.]` : "Professional Summary\n[Add your focus, strengths, and one achievement you can verify.]"},
+    {section:"Project description template", original:"", suggestion:"Project: [Name]\n[Describe what you built or contributed, tools you actually used, and a result you can verify.]"},
+    {section:"Experience description template", original:"", suggestion:"[Role] · [Organisation] · [Dates]\n[Action verb] [responsibility] using [verified tools]; [add a result only if you can substantiate it]."},
+    {section:"Skills presentation", original:"", suggestion:skills ? `Skills\n${skills}` : "Skills\n[Add skills you can demonstrate.]"},
+    ...(report.rewrites || []),
+  ];
+}
+
+function renderHistory() {
+  const box = document.getElementById("analysis-history");
+  if (!box) return;
+  const history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+  const current = readResult();
+  const prior = history.slice(1).find(entry => entry.has_job_description === Boolean(current?.ats_report?.has_job_description));
+  let comparison = "Your next analysis will appear here for comparison.";
+  if (prior && current) {
+    if (current.overall_score != null) comparison = `Compared with previous report: ${current.overall_score - prior.overall_score >= 0 ? "+" : ""}${current.overall_score - prior.overall_score} match points`;
+    else { const deltas=Object.entries(current.ats_report?.categories||{}).filter(([key,value])=>value!=null&&prior.categories?.[key]!=null).slice(0,4).map(([key,value])=>`${key} ${value-prior.categories[key]>=0?"+":""}${value-prior.categories[key]}`).join(" · "); comparison=deltas?`Changes from your last review: ${deltas}`:"Compared with your previous general resume review."; }
+  }
+  document.getElementById("comparison-summary").textContent = comparison;
+  box.innerHTML = history.length ? history.map((item, index) => `<article class="history-entry"><div class="history-row"><span><b>${safeText(item.role || "Resume review")}</b><small>${new Date(item.date).toLocaleString()}</small></span><strong>${item.overall_score == null ? "General review" : `${item.overall_score}% match`}</strong>${index === 0 ? "<em>Latest</em>" : ""}</div>${item.report ? `<details class="history-details"><summary>Open saved report summary</summary><p>ATS readiness: ${item.report.ats_score ?? "—"}/100</p><p>${safeText(item.report.score_explanation || "General resume analysis report.")}</p><p>Keywords to consider: ${(item.report.keywords_missing || []).map(safeText).join(" · ") || "No job keywords saved"}</p></details>` : ""}</article>`).join("") : "<p>No saved reports yet.</p>";
+}
+
+document.getElementById("apply-suggestions")?.addEventListener("click", () => {
+  const result = readResult();
+  const suggestions = getGuidedSuggestions(result);
+  const selected = [...document.querySelectorAll(".rewrite-select:checked")].map(box => Number(box.dataset.index));
+  const textarea = document.getElementById("resume-builder-content");
+  let content = textarea.value;
+  selected.forEach(index => { const item = suggestions[index]; if (!item) return; if (item.original && content.includes(item.original)) content = content.replace(item.original, item.suggestion); else content = `${content.trim()}\n\n${item.suggestion}`; });
+  textarea.value = content;
+});
+document.getElementById("preview-resume")?.addEventListener("click", () => { const preview=document.getElementById("resume-preview"); preview.textContent=document.getElementById("resume-builder-content").value; preview.dataset.template=document.getElementById("resume-template").value; preview.hidden=false; });
+document.getElementById("download-resume")?.addEventListener("click", async event => {
+  const button=event.currentTarget; button.disabled=true;
+  try { const response=await fetch("/api/resume.pdf",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content:document.getElementById("resume-builder-content").value,template:document.getElementById("resume-template").value})}); const data=await response.json().catch(()=>({})); if(!response.ok) throw new Error(data.error||"Could not create PDF."); const url=URL.createObjectURL(await response.blob()); const link=document.createElement("a"); link.href=url; link.download="improved-resume.pdf"; link.click(); URL.revokeObjectURL(url); }
+  catch(error){button.textContent=error.message;} finally{button.disabled=false;}
+});
+
+function renderAts(result) {
+  const box = document.getElementById("ats-report");
+  if (!box) return;
+  const report = result.ats_report || {};
+  const checks = Object.entries(report.sections || {}).map(([name, found]) => `<span class="ats-check ${found ? "found" : "missing"}">${found ? "✓" : "!"} ${safeText(name)} ${found ? "found" : "not detected"}</span>`).join("");
+  const descriptions = (report.weak_descriptions || []).map(item => `<div class="suggestion"><small>Current: ${safeText(item.current)}</small><b>Try: ${safeText(item.suggestion)}</b></div>`).join("");
+  box.innerHTML = `<div class="ats-score-line"><strong>${Number(report.score || 0)}%</strong><span>ATS readiness estimate</span></div><div class="ats-checks">${checks}<span class="ats-check ${(report.contact || {}).email ? "found" : "missing"}">${(report.contact || {}).email ? "✓" : "!"} Email ${(report.contact || {}).email ? "detected" : "not detected"}</span><span class="ats-check ${(report.contact || {}).phone ? "found" : "missing"}">${(report.contact || {}).phone ? "✓" : "!"} Phone ${(report.contact || {}).phone ? "detected" : "not detected"}</span></div><p class="match-note">${safeText(report.formatting || "Formatting review unavailable.")}</p><p class="match-note"><b>Job keywords to consider:</b> ${(report.keywords_missing || []).map(safeText).join(" · ") || "No obvious gaps"}</p>${descriptions || ""}<ul>${(report.suggestions || []).map(s => `<li>${safeText(s)}</li>`).join("")}</ul>`;
+}
+
+document.getElementById("download-report")?.addEventListener("click", async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/report.pdf", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(readResult())});
+    if (!response.ok) throw new Error("PDF report could not be created.");
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a"); link.href = url; link.download = "resume-analysis-report.pdf"; link.click(); URL.revokeObjectURL(url);
+  } catch (error) { button.textContent = error.message; }
+  finally { button.disabled = false; }
+});
 
 function renderSkillGap(result) {
   const empty = document.getElementById("no-results");
@@ -143,16 +257,37 @@ function renderSkillGap(result) {
   if (!result) { empty.hidden = false; content.hidden = true; return; }
   empty.hidden = true;
   content.hidden = false;
-  document.getElementById("gaps-subtitle").textContent = `What you already have, what to add, and a learning path for ${result.target_role}.`;
+  const hasJob = Boolean(result.ats_report?.has_job_description);
+  document.getElementById("gaps-subtitle").textContent = hasJob ? `What you already have, what to add, and a learning path for ${result.target_role}.` : "Skills detected in your resume. Add a job description on the home page to see targeted gaps and learning steps.";
+  document.querySelector("#gaps-content .skills-panel h2").textContent = hasJob ? "Skills you have" : "Skills found in your resume";
+  document.querySelector("#gaps-content .skills-panel .panel-description").textContent = hasJob ? "Skills that appear in both your resume and the job description." : "Recognised skills mentioned in the resume text you provided.";
   const chips = (skills, missing) => skills.length
-    ? skills.map((skill) => `<span class="chip ${missing ? "missing" : ""}">${safeText(skill)}</span>`).join("")
+    ? skills.map((skill) => `<span class="chip ${missing ? "missing" : ""}"><span aria-hidden="true">${missing ? "◷" : "✓"}</span> ${safeText(skill)}${!missing ? `<small>${safeText((result.ats_report || {}).proficiency?.[skill] || "Beginner")}</small>` : ""}</span>`).join("")
     : `<p class="empty-state">${missing ? "No listed skill gaps found for this role." : "No overlapping skills found yet. Try adding more detail to your resume."}</p>`;
-  document.getElementById("have-skills").innerHTML = chips(result.skills_you_have, false);
-  document.getElementById("need-skills").innerHTML = chips(result.skills_to_add, true);
+  document.getElementById("have-skills").innerHTML = chips(hasJob ? result.skills_you_have : result.resume_skills, false);
+  const learning = result.learning_path || [];
+  const grouped = ["high", "medium", "low"].map(priority => {
+    const group = learning.filter(item => item.priority === priority);
+    return group.length ? `<section class="priority-group"><h3>${priority[0].toUpperCase()+priority.slice(1)} priority <span>${group.length}</span></h3><div class="chips">${group.map(item => `<span class="chip missing">◷ ${safeText(item.skill)} <small>${item.hours} hrs</small></span>`).join("")}</div></section>` : "";
+  }).join("");
+  document.getElementById("need-skills").innerHTML = !hasJob ? '<p class="empty-state">Add a job description to detect high, medium, and low priority skill gaps.</p>' : grouped || chips(result.skills_to_add, true);
   document.getElementById("learning-list").innerHTML = result.learning_path.length
-    ? result.learning_path.map((item) => `<li><span><b>${safeText(item.skill)}</b><small><strong>Why:</strong> ${safeText(item.why)}<br><strong>Learn:</strong> ${safeText(item.resource)}<br><strong>Try:</strong> ${safeText(item.project)}</small></span></li>`).join("")
-    : '<li><span><b>Build on your foundation</b><small>No missing listed skills were detected. Pick a project that demonstrates the skills you already have.</small></span></li>';
+    ? result.learning_path.map((item) => `<li><span><b><label><input class="skill-complete" type="checkbox" data-skill="${safeText(item.skill)}"> ${safeText(item.skill)}</label> <em>${item.hours} hrs · ${safeText(item.priority)} priority</em></b><small><strong>Why:</strong> ${safeText(item.why)}<br><strong>Learn:</strong> <a href="${safeText(item.resource_url || "#")}" target="_blank" rel="noopener">${safeText(item.resource)} ↗</a><br><strong>Try:</strong> ${safeText(item.project)}</small></span></li>`).join("")
+    : `<li><span><b>${hasJob ? "Build on your foundation" : "Add a target role"}</b><small>${hasJob ? "No missing listed skills were detected. Pick a project that demonstrates the skills you already have." : "A job description lets us suggest relevant skills, learning resources and priorities."}</small></span></li>`;
+  const done = new Set(JSON.parse(localStorage.getItem(PROGRESS_KEY) || "[]"));
+  document.querySelectorAll(".skill-complete").forEach(box => { box.checked = done.has(box.dataset.skill); });
+  updateProgress();
 }
+
+function updateProgress() {
+  const boxes = [...document.querySelectorAll(".skill-complete")];
+  if (!boxes.length) return;
+  const done = boxes.filter(box => box.checked).length;
+  document.getElementById("progress-label").textContent = `${done} of ${boxes.length} completed`;
+  document.getElementById("progress-bar").style.width = `${Math.round(done / boxes.length * 100)}%`;
+  localStorage.setItem(PROGRESS_KEY, JSON.stringify(boxes.filter(box => box.checked).map(box => box.dataset.skill)));
+}
+document.addEventListener("change", event => { if (event.target.matches(".skill-complete")) updateProgress(); });
 
 const latestResult = readResult();
 renderResults(latestResult);
