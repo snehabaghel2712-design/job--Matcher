@@ -1,8 +1,8 @@
-# Job Matcher
+# Resumate
 
 **AI/NLP Resume Analysis, Job Matching and Skill Gap Detection System**
 
-Job Matcher provides a general resume review, or a targeted resume and job description comparison when a description is supplied. It checks resume sections, contact details, skill coverage, keywords, recommendations, and a learning path. Users can edit a draft, preview it, and export a PDF.
+Resumate provides a general resume review, or a targeted resume and job description comparison when a description is supplied. It checks resume sections, contact details, skill coverage, keywords, recommendations, and a learning path. Users can edit a draft, preview it, and export a PDF.
 
 ## Where the AI/NLP is used
 

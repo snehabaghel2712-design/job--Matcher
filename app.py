@@ -1,4 +1,4 @@
-"""Flask application for Job Matcher."""
+"""Flask application for Resumate."""
 from pathlib import Path
 from io import BytesIO
 

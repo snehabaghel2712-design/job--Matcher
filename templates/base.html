@@ -2,8 +2,8 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f8fc">
-  <title>{% block title %}Job Matcher{% endblock %}</title>
+  <meta name="theme-color" content="#335C67">
+  <title>{% block title %}Resumate{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
@@ -11,17 +11,17 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="{{ url_for('index') }}" aria-label="Job Matcher home"><span class="brand-mark">AI</span><span>Job Matcher</span></a>
+    <a class="brand" href="{{ url_for('index') }}" aria-label="Resumate home"><span class="brand-mark">R</span><span class="brand-name">Resumate</span></a>
     <nav class="tabs" aria-label="Main navigation">
-      <a class="tab {{ 'active' if request.endpoint == 'index' else '' }}" href="{{ url_for('index') }}">⌂ Home</a>
-      <a class="tab" href="{{ url_for('index') }}#features">✦ Features</a>
-      <a class="tab" href="{{ url_for('index') }}#how-it-works">◎ How it works</a>
+      <a class="tab {{ 'active' if request.endpoint == 'index' else '' }}" data-nav="home" href="{{ url_for('index') }}#home">⌂ Home</a>
+      <a class="tab" data-nav="features" href="{{ url_for('index') }}#features">✦ Features</a>
+      <a class="tab" data-nav="how-it-works" href="{{ url_for('index') }}#how-it-works">◎ How it works</a>
       <a class="tab {{ 'active' if request.endpoint == 'results_page' else '' }}" href="{{ url_for('results_page') }}">↗ Results</a>
       <a class="tab {{ 'active' if request.endpoint == 'skill_gap_page' else '' }}" href="{{ url_for('skill_gap_page') }}">✦ Skill gap</a>
     </nav>
     <div class="nav-actions"><a class="nav-cta" href="{{ url_for('index') }}#analysis-start">Get started</a><button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" title="Switch theme"><span class="theme-icon">☾</span><span class="theme-label">Dark mode</span></button></div>
   </header>
   <main>{% block content %}{% endblock %}</main>
-  <footer id="privacy"><span><a href="{{ url_for('index') }}#features">About</a> · Job Matcher</span><span><a href="mailto:hello@jobmatcher.local">Contact</a> · <a href="{{ url_for('index') }}#privacy-note">Privacy</a> · Built to support your next step <b>✳</b></span></footer>
+  <footer id="privacy"><span><a href="{{ url_for('index') }}#features">About</a> · Resumate</span><span><a href="mailto:hello@resumate.local">Contact</a> · <a href="{{ url_for('index') }}#privacy-note">Privacy</a> · Built to support your next step <b>✳</b></span></footer>
 </body>
 </html>

@@ -25,9 +25,53 @@ document.getElementById("theme-toggle")?.addEventListener("click", () => {
   setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 });
 
+const navLinks = [...document.querySelectorAll(".tabs .tab")];
+function activateNav(name) {
+  if (!name) return;
+  navLinks.forEach(link => link.classList.toggle("active", link.dataset.nav === name));
+}
+navLinks.forEach(link => link.addEventListener("click", () => {
+  if (link.dataset.nav) activateNav(link.dataset.nav);
+  else { navLinks.forEach(item => item.classList.remove("active")); link.classList.add("active"); }
+}));
+const navSections = ["home", "features", "how-it-works"].map(id => document.getElementById(id)).filter(Boolean);
+if ("IntersectionObserver" in window && navSections.length) {
+  const navObserver = new IntersectionObserver(entries => {
+    const visible = entries.filter(entry => entry.isIntersecting).sort((a,b) => b.intersectionRatio-a.intersectionRatio)[0];
+    if (visible) activateNav(visible.target.id);
+  }, {rootMargin:"-110px 0px -62% 0px", threshold:[0.05,0.2,0.45]});
+  navSections.forEach(section => navObserver.observe(section));
+}
+
+const stepScroller = document.getElementById("steps-scroller");
+const stepCards = stepScroller ? [...stepScroller.querySelectorAll(".how-step")] : [];
+const stepDots = [...document.querySelectorAll(".step-dots [data-step]")];
+function updateStepControls() {
+  if (!stepScroller || !stepCards.length) return;
+  const index = Math.max(0, Math.min(stepCards.length-1, Math.round(stepScroller.scrollLeft/stepScroller.clientWidth)));
+  document.getElementById("step-count").textContent = `Step ${index+1} of ${stepCards.length}`;
+  document.getElementById("step-previous").disabled = index === 0;
+  document.getElementById("step-next").disabled = index === stepCards.length-1;
+  stepDots.forEach((dot, dotIndex) => { dot.classList.toggle("active", dotIndex === index); dot.setAttribute("aria-current", dotIndex === index ? "step" : "false"); });
+}
+document.getElementById("step-previous")?.addEventListener("click", () => stepScroller?.scrollBy({left:-stepScroller.clientWidth, behavior:"smooth"}));
+document.getElementById("step-next")?.addEventListener("click", () => stepScroller?.scrollBy({left:stepScroller.clientWidth, behavior:"smooth"}));
+stepDots.forEach(dot => dot.addEventListener("click", () => stepCards[Number(dot.dataset.step)]?.scrollIntoView({behavior:"smooth", inline:"start", block:"nearest"})));
+stepScroller?.addEventListener("scroll", updateStepControls, {passive:true});
+window.addEventListener("resize", updateStepControls);
+updateStepControls();
+document.getElementById("score-details-link")?.addEventListener("click", () => { const details=document.getElementById("detailed-scores"); if (details) details.open=true; });
+
 const fileInput = document.getElementById("resume-file");
 const dropzone = document.getElementById("dropzone");
 const fileStatus = document.getElementById("file-status");
+const reviewSteps = [...document.querySelectorAll(".analysis-steps > div")];
+function setReviewStep(activeIndex) {
+  reviewSteps.forEach((step, index) => {
+    step.classList.toggle("current", index === activeIndex);
+    step.classList.toggle("complete", index < activeIndex);
+  });
+}
 
 function selectFile(file) {
   if (!file) return;
@@ -44,9 +88,11 @@ function selectFile(file) {
   }
   document.getElementById("upload-title").textContent = file.name;
   fileStatus.textContent = "Ready to analyse. Your resume is processed in memory.";
+  setReviewStep(1);
 }
 
 fileInput?.addEventListener("change", () => selectFile(fileInput.files[0]));
+document.getElementById("resume-text")?.addEventListener("input", event => setReviewStep(event.currentTarget.value.trim() ? 1 : 0));
 dropzone?.addEventListener("dragover", (event) => {
   event.preventDefault();
   dropzone.classList.add("dragging");
@@ -101,7 +147,7 @@ form?.addEventListener("submit", async (event) => {
     sessionStorage.setItem(RESULT_KEY, JSON.stringify(data));
     window.location.href = "/results";
   } catch (err) {
-    error.textContent = err.message || "Could not reach Job Matcher. Check that the Flask server is running.";
+    error.textContent = err.message || "Could not reach Resumate. Check that the Flask server is running.";
   } finally {
     button.disabled = false;
     button.innerHTML = 'Analyse my resume <span>→</span>';
@@ -127,15 +173,24 @@ function renderResults(result) {
   empty.hidden = true;
   content.hidden = false;
   const hasJob = Boolean(result.ats_report?.has_job_description);
+  const mainScore = hasJob ? result.overall_score : result.ats_report?.score;
   document.getElementById("results-subtitle").textContent = result.ats_report?.has_job_description ? `Target role: ${result.target_role}. Compared against your resume.` : "General resume review. Add a job description for targeted match scores.";
-  document.getElementById("overall-score").textContent = hasJob ? `${result.overall_score}%` : "Review";
-  document.getElementById("score-ring").style.setProperty("--score", result.overall_score || 0);
-  const scoreLabel = !hasJob ? "General feedback" : result.overall_score >= 75 ? "Strong match" : result.overall_score >= 50 ? "Moderate match" : "Low match";
+  document.getElementById("overall-score").textContent = `${mainScore ?? 0}%`;
+  document.getElementById("score-subtitle").textContent = hasJob ? "role match" : "resume readiness";
+  document.getElementById("score-kicker").textContent = hasJob ? "TARGET ROLE MATCH" : "GENERAL RESUME REVIEW";
+  document.getElementById("score-title").textContent = hasJob ? `${result.overall_score}% match for ${result.target_role}` : "Resume readiness estimate";
+  document.getElementById("score-quick-summary").textContent = hasJob
+    ? `We found ${result.skills_you_have.length} of ${result.job_skills.length} listed skills in your resume. Open the detailed breakdown to see what influenced the score and what to improve.`
+    : `This general score reflects detected contact details, resume sections, and recognised skills. It is not a job match; add a job description for a targeted comparison.`;
+  document.getElementById("score-ring").style.setProperty("--score", mainScore || 0);
+  const scoreLabel = !hasJob ? "General estimate" : result.overall_score >= 75 ? "Strong match" : result.overall_score >= 50 ? "Moderate match" : "Low match";
   document.getElementById("match-label").textContent = scoreLabel;
-  document.querySelector(".score-panel").hidden = !hasJob;
   document.querySelector(".matches-panel").hidden = !hasJob;
-  document.querySelector("#detailed-scores .detail-heading p").textContent = hasJob ? "General categories review your resume. Keyword and role match use the job description you supplied." : "General resume checks only. Add a job description to calculate role match and keyword coverage.";
-  const level = result.overall_score >= 75 ? "strong" : result.overall_score >= 50 ? "moderate" : "low";
+  const categoryIntro = document.querySelector("#detailed-scores .category-section-heading p");
+  if (categoryIntro) categoryIntro.textContent = hasJob
+    ? "These are estimates based on visible resume details and the role you provided. Open a card for a plain-language explanation."
+    : "These are general resume checks. Role match and job keyword scores need a job description.";
+  const level = !hasJob ? "general" : result.overall_score >= 75 ? "strong" : result.overall_score >= 50 ? "moderate" : "low";
   document.getElementById("score-ring").dataset.level = level;
   document.getElementById("match-label").className = `match-pill ${level}`;
   document.getElementById("metric-list").innerHTML = [
@@ -149,7 +204,17 @@ function renderResults(result) {
       <div class="match-note">${role.shared_skills.length ? `Your overlap: ${role.shared_skills.map(safeText).join(" · ")}` : "A role to explore based on your experience"}</div>
       <details class="role-details" id="role-${index}"><summary>View details</summary><p>Matched ${role.shared_skills.length} relevant skills in your resume: ${role.shared_skills.length ? role.shared_skills.map(safeText).join(", ") : "Add role relevant skills to improve this fit."}.</p><a class="text-button" href="${safeText(`https://www.google.com/search?q=${encodeURIComponent(role.name + " jobs")}`)}" target="_blank" rel="noopener">Explore ${safeText(role.name)} roles ↗</a></details>
     </div>`).join("");
-  document.getElementById("score-explanation").textContent = result.score_explanation;
+  const explanation = result.score_explanation || "Your scores are estimates based on the information detected in your resume.";
+  document.getElementById("score-method-detail").textContent = explanation;
+  const foundSkills = result.skills_you_have || [];
+  const listedSkills = result.job_skills || [];
+  const missingSkills = result.ats_report?.missing_skills || result.missing_skills || [];
+  document.getElementById("score-explanation").textContent = hasJob
+    ? `We found ${foundSkills.length} of ${listedSkills.length} role skills in your resume. Open a category below to see what influenced its score.`
+    : "This review checks resume content and structure. Add a job description to see role-specific skill and keyword results.";
+  document.getElementById("score-highlights").innerHTML = hasJob
+    ? `<article><strong>${foundSkills.length}<span> / ${listedSkills.length}</span></strong><b>Role skills found</b><small>Skills detected in both texts</small></article><article><strong>${missingSkills.length}</strong><b>Skills to consider</b><small>${missingSkills.length ? "Not detected in your resume" : "No missing skills detected"}</small></article><article><strong>${result.scores?.keywords ?? "—"}${result.scores?.keywords == null ? "" : "%"}</strong><b>Keyword overlap</b><small>Based on the job description</small></article>`
+    : `<article><strong>${result.ats_report?.score ?? "—"}${result.ats_report?.score == null ? "" : "/100"}</strong><b>Resume readiness</b><small>General structure and content signals</small></article><article><strong>${(result.resume_skills || []).length}</strong><b>Skills detected</b><small>Recognised from your resume text</small></article><article><strong>—</strong><b>Role match</b><small>Add a job description to calculate</small></article>`;
   renderAts(result);
   renderDetailedReview(result);
   renderMlExplanation(result);
@@ -168,7 +233,22 @@ function renderDetailedReview(result) {
   const report = result.ats_report || {};
   const categories = {...(report.categories || {}), "ATS readiness": report.score, ...(report.has_job_description ? {"Overall role match": result.overall_score} : {})};
   const categoryNotes = {"Resume formatting":"Structure and readable-text signals", "Skills section":"Recognised skills and a skills heading", "Work experience":"Experience section, action verbs, and measurable details", "Education":"Education heading and qualification terms", "Projects":"Project section, action verbs, and related skills", "Keywords":"Job description terms also found in resume", "ATS readiness":"Contact details, section headings, and optional job-skill coverage", "Overall role match":"TF-IDF similarity, skills, keywords, and experience"};
-  document.getElementById("category-scores").innerHTML = Object.entries(categories).map(([name, score]) => `<article class="panel category-card" title="${safeText(categoryNotes[name] || "Heuristic resume signal")}"><div><b>${safeText(name)}</b><strong>${score == null ? "—" : `${Number(score)}/100`}</strong></div><div class="bar"><i style="width:${score == null ? 0 : Math.max(0, Math.min(100, score))}%"></i></div><small>${safeText(categoryNotes[name] || "Heuristic estimate")}</small></article>`).join("");
+  const nextSteps = {
+    "Resume formatting":"Use standard section headings and a simple, readable layout.",
+    "Skills section":"Add relevant skills you can demonstrate, grouped by type.",
+    "Work experience":"Describe your actions, responsibilities, and measurable outcomes.",
+    "Education":"Include your qualification, institution, and completion date.",
+    "Projects":"Explain what you built, the tools you used, and the result.",
+    "Keywords":"Use relevant wording from the job description where it truthfully matches your experience.",
+    "ATS readiness":"Check that contact details and clear section headings are present.",
+    "Overall role match":"Review the matched and missing skills, then tailor your resume with accurate evidence."
+  };
+  document.getElementById("category-scores").innerHTML = Object.entries(categories).map(([name, score]) => {
+    const value = score == null ? null : Math.max(0, Math.min(100, Number(score)));
+    const note = categoryNotes[name] || "Resume content signal";
+    const advice = value == null ? "Add a job description to calculate this score." : value >= 75 ? "This is a strong area. Keep it clear and relevant." : value >= 50 ? "This area is developing. A focused edit may improve it." : "This area may need attention in your next edit.";
+    return `<details class="panel category-card"><summary><span class="category-top"><b>${safeText(name)}</b><strong>${value == null ? "—" : `${value}/100`}</strong></span><span class="bar"><i style="width:${value ?? 0}%"></i></span><span class="category-prompt">${value == null ? "Not calculated" : "Why this score?"}<span aria-hidden="true">＋</span></span></summary><div class="category-detail"><p><b>What we checked</b>${safeText(note)}.</p><p><b>What it suggests</b>${safeText(advice)}</p><p><b>Try next</b>${safeText(nextSteps[name] || "Review this part of your resume and add clear, relevant details.")}</p></div></details>`;
+  }).join("");
   const sections = report.section_analysis || {};
   document.getElementById("section-analysis").innerHTML = Object.entries(sections).map(([name, item]) => `<article class="panel section-card"><div class="section-card-title"><h3>${safeText(name)}</h3><span class="ats-check ${item.present ? "found" : "missing"}">${item.present ? "Detected" : "Needs attention"}</span></div>${item.evidence ? `<details class="evidence-details"><summary>Show detected resume text</summary><pre>${safeText(item.evidence)}</pre></details>` : ""}<dl><dt>What is good</dt><dd>${safeText(item.good)}</dd><dt>What is missing</dt><dd>${safeText(item.missing)}</dd><dt>What needs improvement</dt><dd>${safeText(item.present ? item.missing : "This section is absent or could not be detected.")}</dd><dt>How to improve</dt><dd>${safeText(item.improve)}</dd></dl></article>`).join("");
   const skills = result.resume_skills || [];
